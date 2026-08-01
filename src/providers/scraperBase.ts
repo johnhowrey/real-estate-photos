@@ -29,7 +29,10 @@ export async function withPage<T>(
 ): Promise<T> {
   let chromium: typeof import("playwright").chromium;
   try {
-    ({ chromium } = await import("playwright"));
+    // Indirect specifier so serverless bundlers (e.g. Vercel) leave Playwright
+    // external instead of trying to bundle Chromium into the function.
+    const spec = process.env.PLAYWRIGHT_MODULE || "playwright";
+    ({ chromium } = (await import(spec)) as typeof import("playwright"));
   } catch {
     throw new Error(
       "playwright is not installed; run `npm install playwright` to use scrapers.",

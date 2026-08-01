@@ -9,6 +9,8 @@ import { dedupePhotos } from "./scraperBase.js";
 import { streetViewProvider } from "./streetview.js";
 import { satelliteProvider } from "./satellite.js";
 import { mapillaryProvider } from "./mapillary.js";
+import { wikimediaProvider } from "./wikimedia.js";
+import { flickrProvider } from "./flickr.js";
 import { zillowProvider } from "./zillow.js";
 import { redfinProvider } from "./redfin.js";
 import { realtorProvider } from "./realtor.js";
@@ -21,6 +23,8 @@ export const PROVIDERS: PhotoProvider[] = [
   streetViewProvider,
   satelliteProvider,
   mapillaryProvider,
+  wikimediaProvider,
+  flickrProvider,
 ];
 
 /** Run every enabled provider concurrently and assemble the response. */

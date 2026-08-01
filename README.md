@@ -30,13 +30,20 @@ opt into direct site scraping at your own risk.
 
 | Provider          | Category            | Needs                        | Default |
 | ----------------- | ------------------- | ---------------------------- | ------- |
+| Wikimedia Commons | historical + other  | nothing (free, no key)       | **on**  |
 | Street View       | street              | `GOOGLE_MAPS_API_KEY`        | on\*    |
 | Google Satellite  | aerial              | `GOOGLE_MAPS_API_KEY`        | on\*    |
 | Bing Aerial       | aerial              | `BING_MAPS_API_KEY`          | on\*    |
 | Mapillary         | street + historical | `MAPILLARY_TOKEN` (free)     | on\*    |
+| Flickr            | historical + other  | `FLICKR_API_KEY` (free)      | on\*    |
 | Zillow scraper    | sales               | `ENABLE_SCRAPERS=1` + URL    | **off** |
 | Redfin scraper    | sales               | `ENABLE_SCRAPERS=1` + URL    | **off** |
 | Realtor scraper   | sales               | `ENABLE_SCRAPERS=1` + URL    | **off** |
+
+**Visual history** comes from Wikimedia Commons (archival + landmark photos,
+free), Flickr (geotagged photos going back years/decades, sorted oldest-first),
+and Mapillary (the same street across multiple years). Old-dated images are
+auto-tagged into the **Historical** filter.
 
 \* "on" once its key/token is present. Providers without their key are shown as
 `off` in the app's Sources footer with a hint on how to enable them.
@@ -53,11 +60,47 @@ npm start                 # http://localhost:3000
 
 Open the URL on your phone (same network) for the mobile experience.
 
-Production build:
+Production build (any Node host — Render, Railway, Fly.io, a VPS):
 
 ```bash
 npm run build && npm run serve
 ```
+
+---
+
+## Deploy to Vercel
+
+The app runs on Vercel with **no credentials committed to the repo**. You
+authenticate the CLI once, and API keys live as Vercel environment variables.
+
+```bash
+npm i -g vercel
+vercel login          # opens a browser; no tokens stored in git
+vercel                # first deploy (creates the project)
+vercel --prod         # production deploy
+```
+
+Add your keys as environment variables (either in the Vercel dashboard →
+Settings → Environment Variables, or via CLI):
+
+```bash
+vercel env add GOOGLE_MAPS_API_KEY
+vercel env add MAPILLARY_TOKEN
+vercel env add FLICKR_API_KEY
+# BING_MAPS_API_KEY is optional
+```
+
+`vercel.json` routes `/api/*` to a serverless function ([`api/index.ts`](api/index.ts))
+and serves the `public/` UI statically.
+
+> **Scrapers on Vercel:** the opt-in Zillow/Redfin/Realtor scrapers need a
+> headless browser and **do not run** on Vercel's serverless runtime. All the
+> fetch-based providers work there. To use scrapers, deploy the plain Node
+> server (`npm run serve`) to a host that runs a long-lived process.
+
+> **Never paste deploy tokens into source or ask a tool to copy them between
+> repos.** If a Vercel token is sitting in another repo, rotate it and rely on
+> `vercel login` / dashboard env vars instead.
 
 ---
 
@@ -93,7 +136,8 @@ box. Sites actively block automation, so expect occasional empty results.
 
 ```
 src/
-  server.ts            Express app: search, image proxy, zip download
+  app.ts               Express app factory (routes: search, image proxy, zip)
+  server.ts            Local Node entry point (listens on PORT)
   env.ts               Zero-dependency .env loader
   geocode.ts           URL parsing + address geocoding (Nominatim)
   types.ts             Shared types
@@ -101,11 +145,16 @@ src/
     index.ts           Registry; runs all providers concurrently, dedupes
     streetview.ts      Google Street View Static
     satellite.ts       Google / Bing aerial
-    mapillary.ts       Crowd-sourced street imagery
+    mapillary.ts       Crowd-sourced street imagery (multi-year)
+    wikimedia.ts       Wikimedia Commons (archival, free, no key)
+    flickr.ts          Flickr geotagged photos (historical)
     scraperBase.ts     Shared Playwright helper (opt-in)
     zillow.ts          Zillow listing scraper
     redfin.ts          Redfin listing scraper
     realtor.ts         Realtor.com listing scraper
+api/
+  index.ts             Vercel serverless entry (wraps the Express app)
+vercel.json            Vercel routing config
 public/
   index.html, styles.css, app.js   Mobile-first gallery UI
 ```
