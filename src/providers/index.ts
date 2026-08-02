@@ -11,12 +11,14 @@ import { satelliteProvider } from "./satellite.js";
 import { mapillaryProvider } from "./mapillary.js";
 import { wikimediaProvider } from "./wikimedia.js";
 import { flickrProvider } from "./flickr.js";
+import { listingProvider } from "./listing.js";
 import { zillowProvider } from "./zillow.js";
 import { redfinProvider } from "./redfin.js";
 import { realtorProvider } from "./realtor.js";
 
 /** All registered providers, in display order. */
 export const PROVIDERS: PhotoProvider[] = [
+  listingProvider,
   zillowProvider,
   redfinProvider,
   realtorProvider,

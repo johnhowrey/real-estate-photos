@@ -30,6 +30,7 @@ opt into direct site scraping at your own risk.
 
 | Provider          | Category            | Needs                        | Default |
 | ----------------- | ------------------- | ---------------------------- | ------- |
+| Listing (keyless) | sales               | a listing URL (no key)       | **on**  |
 | Wikimedia Commons | historical + other  | nothing (free, no key)       | **on**  |
 | Street View       | street              | `GOOGLE_MAPS_API_KEY`        | on\*    |
 | Google Satellite  | aerial              | `GOOGLE_MAPS_API_KEY`        | on\*    |
@@ -39,6 +40,14 @@ opt into direct site scraping at your own risk.
 | Zillow scraper    | sales               | `ENABLE_SCRAPERS=1` + URL    | **off** |
 | Redfin scraper    | sales               | `ENABLE_SCRAPERS=1` + URL    | **off** |
 | Realtor scraper   | sales               | `ENABLE_SCRAPERS=1` + URL    | **off** |
+
+**Sales photos** have two paths. The **keyless listing provider** fetches the
+listing page once (plain HTTP, no browser, no key) and pulls photos from its
+OpenGraph tags, JSON-LD (schema.org) `image` arrays, and embedded CDN URLs —
+this works on many agent/MLS pages out of the box. Aggressive anti-bot sites
+(Zillow, Redfin) return `403` to a plain fetch, so those are covered by the
+opt-in Playwright **scrapers**, which render the page in a real browser, expand
+the gallery, and then run the *same* extractor over the fully-loaded HTML.
 
 **Visual history** comes from Wikimedia Commons (archival + landmark photos,
 free), Flickr (geotagged photos going back years/decades, sorted oldest-first),

@@ -1,4 +1,7 @@
-import type { Photo } from "../types.js";
+import type { Photo, PhotoCategory } from "../types.js";
+import { extractImagesFromHtml, looksLikeListingPhoto } from "../extract.js";
+
+export { looksLikeListingPhoto };
 
 /**
  * Scrapers are OFF by default. They fetch photos directly from listing sites,
@@ -13,8 +16,8 @@ export const SCRAPER_DISABLED_REASON =
 const NAV_TIMEOUT = Number(process.env.SCRAPER_TIMEOUT_MS ?? 30000);
 
 const UA =
-  "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) " +
-  "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) " +
+  "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 
 type PageHandler<T> = (page: import("playwright").Page) => Promise<T>;
 
@@ -45,8 +48,9 @@ export async function withPage<T>(
   try {
     const context = await browser.newContext({
       userAgent: UA,
-      viewport: { width: 414, height: 896 },
-      deviceScaleFactor: 2,
+      viewport: { width: 1280, height: 900 },
+      deviceScaleFactor: 1,
+      locale: "en-US",
     });
     const page = await context.newPage();
     page.setDefaultNavigationTimeout(NAV_TIMEOUT);
@@ -57,7 +61,7 @@ export async function withPage<T>(
   }
 }
 
-/** De-duplicate photos by URL, preserving order. */
+/** De-duplicate photos by URL (ignoring query string), preserving order. */
 export function dedupePhotos(photos: Photo[]): Photo[] {
   const seen = new Set<string>();
   const out: Photo[] = [];
@@ -70,10 +74,114 @@ export function dedupePhotos(photos: Photo[]): Photo[] {
   return out;
 }
 
-/** Heuristic: does a URL look like a real listing photo (not an icon/logo)? */
-export function looksLikeListingPhoto(url: string): boolean {
-  if (!/^https?:\/\//i.test(url)) return false;
-  if (/\.(svg|gif)(\?|$)/i.test(url)) return false;
-  if (/(sprite|logo|icon|avatar|badge|placeholder|pixel)/i.test(url)) return false;
-  return /\.(jpe?g|png|webp)(\?|$)/i.test(url) || /photos?|images?|media/i.test(url);
+/** Button/label text that typically opens the full photo gallery. */
+const EXPAND_SELECTORS = [
+  'button:has-text("See all")',
+  'button:has-text("photos")',
+  'button:has-text("View all")',
+  '[data-testid*="photo"] button',
+  'a:has-text("See all")',
+];
+
+/** Try to open the full gallery so lazy carousels render every image. */
+async function expandGallery(page: import("playwright").Page): Promise<void> {
+  for (const sel of EXPAND_SELECTORS) {
+    try {
+      const btn = page.locator(sel).first();
+      if (await btn.isVisible({ timeout: 500 })) {
+        await btn.click({ timeout: 1500 });
+        await page.waitForTimeout(1200);
+        return;
+      }
+    } catch {
+      // selector not present / not clickable — try the next
+    }
+  }
+}
+
+/** Scroll the page in steps to trigger lazy-loaded images. */
+async function autoScroll(page: import("playwright").Page): Promise<void> {
+  await page.evaluate(async () => {
+    for (let y = 0; y < 12; y++) {
+      window.scrollBy(0, window.innerHeight);
+      await new Promise((r) => setTimeout(r, 350));
+    }
+    window.scrollTo(0, 0);
+  });
+}
+
+/** Collect image URLs from the live DOM (src, srcset, background-image). */
+async function collectDomImages(
+  page: import("playwright").Page,
+): Promise<string[]> {
+  return page.evaluate(() => {
+    const found = new Set<string>();
+    document.querySelectorAll<HTMLImageElement>("img").forEach((img) => {
+      if (img.currentSrc) found.add(img.currentSrc);
+      if (img.src) found.add(img.src);
+    });
+    document
+      .querySelectorAll<HTMLSourceElement>("source[srcset], img[srcset]")
+      .forEach((el) => {
+        const srcset = el.getAttribute("srcset") ?? "";
+        // Take the highest-resolution candidate in each srcset.
+        const best = srcset.split(",").pop()?.trim().split(/\s+/)[0];
+        if (best) found.add(best);
+      });
+    document.querySelectorAll<HTMLElement>("[style*='background-image']").forEach(
+      (el) => {
+        const m = /url\(["']?(https?:[^"')]+)["']?\)/i.exec(
+          el.getAttribute("style") ?? "",
+        );
+        if (m) found.add(m[1]);
+      },
+    );
+    return [...found];
+  });
+}
+
+export interface ScrapeConfig {
+  /** Provider name (also used for photo id prefixes). */
+  name: string;
+  /** Human-readable source label. */
+  source: string;
+  category: PhotoCategory;
+  /** Only keep DOM images whose URL matches this (usually the site's CDN). */
+  cdnFilter?: RegExp;
+}
+
+/**
+ * Generic listing scrape used by the Zillow/Redfin/Realtor providers:
+ * open the gallery, scroll to load everything, then merge photos found in the
+ * live DOM with those parsed from the fully-rendered HTML (JSON-LD / OG / CDN).
+ */
+export async function scrapeListing(
+  url: string,
+  cfg: ScrapeConfig,
+): Promise<Photo[]> {
+  return withPage(url, async (page) => {
+    await page.keyboard.press("Escape").catch(() => {});
+    await expandGallery(page);
+    await autoScroll(page);
+
+    const [domUrls, html] = await Promise.all([
+      collectDomImages(page),
+      page.content(),
+    ]);
+
+    const domPhotos = domUrls
+      .filter((u) => (cfg.cdnFilter ? cfg.cdnFilter.test(u) : looksLikeListingPhoto(u)))
+      .map((url) => ({ url }));
+    const htmlPhotos = extractImagesFromHtml(html).filter((img) =>
+      cfg.cdnFilter ? cfg.cdnFilter.test(img.url) : true,
+    );
+
+    const merged: Photo[] = [...htmlPhotos, ...domPhotos].map((img, i) => ({
+      id: `${cfg.name}-${i}`,
+      url: img.url,
+      source: cfg.source,
+      category: cfg.category,
+    }));
+    return dedupePhotos(merged);
+  });
 }
