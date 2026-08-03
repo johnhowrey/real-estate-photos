@@ -222,14 +222,65 @@ button.primary:disabled {
   margin: 18px 2px 40px;
   font-size: 0.75rem;
   color: var(--muted);
-  line-height: 1.6;
+}
+.prov-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 8px;
+}
+.prov-total {
+  font-weight: 500;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+.prov-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .providers .prov {
-  display: inline-block;
-  margin-right: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--surface-2);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.76rem;
+  white-space: nowrap;
 }
+.providers .prov .n {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent-strong);
+  color: #06121f;
+  font-size: 0.72rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+/* Enabled but found nothing: neutral count bubble. */
+.providers .prov.empty .n {
+  background: var(--surface-2);
+  color: var(--muted);
+}
+/* Disabled source: dimmed, "off" bubble. */
 .providers .prov.off {
-  opacity: 0.6;
+  opacity: 0.55;
+}
+.providers .prov.off .n {
+  background: transparent;
+  border: 1px solid var(--surface-2);
+  color: var(--muted);
+  font-weight: 600;
+  padding: 0 8px;
 }
 
 /* Viewer */

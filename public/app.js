@@ -280,19 +280,50 @@ els.viewer.addEventListener("click", (e) => {
 
 // ---- Providers footer -----------------------------------------------------
 
+const PROVIDER_NAMES = {
+  listing: "Listing",
+  zillow: "Zillow",
+  redfin: "Redfin",
+  realtor: "Realtor.com",
+  streetview: "Street View",
+  satellite: "Aerial",
+  mapillary: "Mapillary",
+  wikimedia: "Wikimedia",
+  flickr: "Flickr",
+};
+
 function renderProviders(data) {
-  const parts = (data.providers || []).map((p) => {
-    const label = p.enabled
-      ? `${p.name}: ${p.count}`
-      : `${p.name}: off`;
-    const title = p.disabledReason || p.error || "";
-    return `<span class="prov ${p.enabled ? "" : "off"}" title="${escapeHtml(
-      title,
-    )}">${escapeHtml(label)}</span>`;
+  const provs = data.providers || [];
+  if (provs.length === 0) {
+    els.providers.innerHTML = "";
+    return;
+  }
+  // Sort: sources that found photos first (by count desc), then enabled, then off.
+  const sorted = [...provs].sort((a, b) => {
+    if (b.count !== a.count) return b.count - a.count;
+    return Number(b.enabled) - Number(a.enabled);
   });
-  els.providers.innerHTML = parts.length
-    ? "<strong>Sources</strong><br>" + parts.join("")
-    : "";
+
+  const total = provs.reduce((n, p) => n + p.count, 0);
+  const badges = sorted
+    .map((p) => {
+      const name = PROVIDER_NAMES[p.name] || p.name;
+      const off = !p.enabled;
+      const empty = p.enabled && p.count === 0;
+      const cls = ["prov", off ? "off" : "", empty ? "empty" : ""]
+        .filter(Boolean)
+        .join(" ");
+      const badge = off ? "off" : String(p.count);
+      const title = p.disabledReason || p.error || `${p.count} photos`;
+      return `<span class="${cls}" title="${escapeHtml(title)}">${escapeHtml(
+        name,
+      )}<b class="n">${escapeHtml(badge)}</b></span>`;
+    })
+    .join("");
+
+  els.providers.innerHTML =
+    `<div class="prov-head">Sources <span class="prov-total">${total} total` +
+    `</span></div><div class="prov-badges">${badges}</div>`;
 }
 
 function escapeHtml(s) {
