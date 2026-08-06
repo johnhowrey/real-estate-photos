@@ -23,8 +23,13 @@ type PageHandler<T> = (page: import("playwright").Page) => Promise<T>;
 
 /**
  * Load a URL in a headless Chromium page and hand it to `handler`.
- * Playwright is an optional dependency; if it isn't installed this throws a
- * clear, catchable error so the provider can degrade gracefully.
+ *
+ * The `playwright` npm package is a normal dependency because this file needs
+ * its types at build time, but it stays cheap: npm never downloads Chromium
+ * itself, and the indirect specifier below keeps serverless bundlers from
+ * tracing it into the function. What is genuinely optional is the *browser* —
+ * absent one (as on Vercel) this throws a clear, catchable error so the
+ * provider degrades instead of crashing the request.
  */
 export async function withPage<T>(
   url: string,

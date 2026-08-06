@@ -2,6 +2,5 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "outputDirectory": "public",
-  "installCommand": "npm install --omit=optional",
   "rewrites": [{ "source": "/api/(.*)", "destination": "/api/index" }]
 }
