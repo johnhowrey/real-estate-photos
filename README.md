@@ -91,8 +91,18 @@ npm run build && npm run serve
 
 ## Deploy to Vercel
 
-The app runs on Vercel with **no credentials committed to the repo**. You
-authenticate the CLI once, and API keys live as Vercel environment variables.
+The app runs on Vercel with **no credentials committed to the repo**. Two ways:
+
+**Option 1 — Git import (no CLI, auto-deploys on every push):**
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/johnhowrey/real-estate-photos)
+
+Or: vercel.com → **Add New → Project → Import** this repo. Vercel serves
+`public/` statically and runs `api/index.ts` as a function. Add your keys under
+**Settings → Environment Variables**, then redeploy. Every push to the branch
+then deploys automatically.
+
+**Option 2 — CLI:** authenticate once; API keys live as Vercel env vars.
 
 ```bash
 npm i -g vercel
