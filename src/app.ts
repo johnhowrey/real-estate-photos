@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseQuery, resolveLocation } from "./geocode.js";
 import { runProviders } from "./providers/index.js";
+import { stitchAerial } from "./tiles.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, "..", "public");
@@ -60,7 +61,10 @@ export function createApp(): Express {
     try {
       const query = parseQuery(raw);
       const location = await resolveLocation(query);
-      const result = await runProviders(query, location);
+      // Providers that generate imagery through our own routes need an
+      // absolute base so the URLs survive into the zip/download paths.
+      const origin = `${req.protocol}://${req.get("host")}`;
+      const result = await runProviders(query, location, origin);
       res.json(result);
     } catch (err) {
       res.status(500).json({
@@ -130,6 +134,40 @@ export function createApp(): Express {
       }
     }
     await archive.finalize();
+  });
+
+  /**
+   * Stitched aerial view centred on a coordinate.
+   * GET /api/aerial?lat=&lon=&z=&size=
+   */
+  app.get("/api/aerial", async (req, res) => {
+    const lat = Number(req.query.lat);
+    const lon = Number(req.query.lon);
+    const z = Math.min(20, Math.max(15, Number(req.query.z) || 19));
+    const size = Math.min(1280, Math.max(256, Number(req.query.size) || 768));
+
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+      res.status(400).send("lat and lon are required");
+      return;
+    }
+    try {
+      const jpeg = await stitchAerial(lat, lon, z, size);
+      if (!jpeg) {
+        res.status(502).send("Aerial imagery unavailable");
+        return;
+      }
+      res.setHeader("Content-Type", "image/jpeg");
+      res.setHeader("Cache-Control", "public, max-age=86400");
+      if (req.query.download) {
+        res.setHeader(
+          "Content-Disposition",
+          'attachment; filename="aerial.jpg"',
+        );
+      }
+      res.end(jpeg);
+    } catch {
+      res.status(502).send("Aerial render failed");
+    }
   });
 
   app.get("/api/health", (_req, res) => res.json({ ok: true }));

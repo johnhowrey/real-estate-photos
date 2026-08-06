@@ -6,6 +6,7 @@ export type PhotoCategory =
   | "street" // ground-level street imagery
   | "aerial" // satellite / aerial / bird's-eye
   | "historical" // older imagery of any kind
+  | "area" // nearby landmarks/streetscapes — context, NOT this property
   | "other";
 
 /** A single photo discovered for a property. */
@@ -53,6 +54,8 @@ export interface ParsedQuery {
 export interface ProviderContext {
   query: ParsedQuery;
   location?: PropertyLocation;
+  /** Absolute base URL of this server, for providers that render via our routes. */
+  origin?: string;
 }
 
 /** A pluggable source of photos. */

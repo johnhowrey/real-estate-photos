@@ -61,12 +61,22 @@ export async function withPage<T>(
   }
 }
 
-/** De-duplicate photos by URL (ignoring query string), preserving order. */
+/**
+ * De-duplicate photos by URL, preserving order.
+ *
+ * For ordinary image URLs the query string is dropped, so the same CDN photo
+ * requested at several sizes collapses to one entry. Image-generating *API*
+ * endpoints (map tile/export services) are the opposite case — they share one
+ * path and encode the actual image in the query — so those keep it.
+ */
+const IMAGE_PATH = /\.(jpe?g|png|webp|gif|tiff?|avif)$/i;
+
 export function dedupePhotos(photos: Photo[]): Photo[] {
   const seen = new Set<string>();
   const out: Photo[] = [];
   for (const p of photos) {
-    const key = p.url.split("?")[0];
+    const path = p.url.split("?")[0];
+    const key = IMAGE_PATH.test(path) ? path : p.url;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(p);

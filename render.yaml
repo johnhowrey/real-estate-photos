@@ -1,0 +1,32 @@
+# Render blueprint — the scraper-capable deployment.
+#
+# Vercel hosts the fast, fetch-only build; this one runs a persistent Node
+# process with Chromium available, which is the only way the listing scrapers
+# work. Point Render at this repo and it picks the file up automatically.
+#
+# Keys are marked `sync: false` so they are entered in the Render dashboard
+# and never committed.
+services:
+  - type: web
+    name: real-estate-photos
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter # free tier sleeps; starter keeps Chromium warm
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: PORT
+        value: "3000"
+      # Listing scrapers — the whole reason for this deployment.
+      - key: ENABLE_SCRAPERS
+        value: "1"
+      - key: SCRAPER_TIMEOUT_MS
+        value: "30000"
+      - key: GOOGLE_MAPS_API_KEY
+        sync: false
+      - key: MAPILLARY_TOKEN
+        sync: false
+      - key: FLICKR_API_KEY
+        sync: false
+      - key: BING_MAPS_API_KEY
+        sync: false

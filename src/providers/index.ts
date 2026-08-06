@@ -10,6 +10,8 @@ import { streetViewProvider } from "./streetview.js";
 import { satelliteProvider } from "./satellite.js";
 import { mapillaryProvider } from "./mapillary.js";
 import { wikimediaProvider } from "./wikimedia.js";
+import { usgsAerialProvider } from "./usgsAerial.js";
+import { esriAerialProvider } from "./esriAerial.js";
 import { flickrProvider } from "./flickr.js";
 import { listingProvider } from "./listing.js";
 import { zillowProvider } from "./zillow.js";
@@ -24,6 +26,8 @@ export const PROVIDERS: PhotoProvider[] = [
   realtorProvider,
   streetViewProvider,
   satelliteProvider,
+  esriAerialProvider,
+  usgsAerialProvider,
   mapillaryProvider,
   wikimediaProvider,
   flickrProvider,
@@ -33,8 +37,9 @@ export const PROVIDERS: PhotoProvider[] = [
 export async function runProviders(
   query: ParsedQuery,
   location: PropertyLocation | undefined,
+  origin?: string,
 ): Promise<SearchResponse> {
-  const ctx = { query, location };
+  const ctx = { query, location, origin };
 
   const results = await Promise.all(
     PROVIDERS.map(async (p) => {

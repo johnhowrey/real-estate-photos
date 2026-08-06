@@ -30,8 +30,16 @@ const CATEGORY_LABELS = {
   street: "Street",
   aerial: "Aerial",
   historical: "Historical",
+  area: "Nearby",
   other: "Other",
 };
+
+/**
+ * Categories that show the property itself. "Nearby" is deliberately excluded
+ * from the default view — it's landmarks and streetscapes around the address,
+ * not the house, and it used to bury the real results.
+ */
+const OFF_SUBJECT = new Set(["area"]);
 
 /** Route an image through our proxy so it always loads and can be downloaded. */
 function proxied(url, opts = {}) {
@@ -101,16 +109,24 @@ async function search(q) {
 
 function visiblePhotos() {
   return activeCategory === "all"
-    ? photos
+    ? photos.filter((p) => !OFF_SUBJECT.has(p.category))
     : photos.filter((p) => p.category === activeCategory);
 }
 
 function renderFilters() {
-  const counts = { all: photos.length };
+  const counts = {
+    all: photos.filter((p) => !OFF_SUBJECT.has(p.category)).length,
+  };
   for (const p of photos) counts[p.category] = (counts[p.category] || 0) + 1;
-  const cats = ["all", "sales", "street", "aerial", "historical", "other"].filter(
-    (c) => c === "all" || counts[c],
-  );
+  const cats = [
+    "all",
+    "sales",
+    "street",
+    "aerial",
+    "historical",
+    "other",
+    "area",
+  ].filter((c) => c === "all" || counts[c]);
   els.filters.innerHTML = "";
   for (const cat of cats) {
     const btn = document.createElement("button");
@@ -136,8 +152,20 @@ function renderGallery() {
 
     const img = document.createElement("img");
     img.loading = "lazy";
-    img.src = proxied(photo.thumbnailUrl || photo.url);
+    img.decoding = "async";
     img.alt = photo.caption || photo.source;
+    // Load thumbnails straight from the source. Routing every grid image
+    // through the proxy meant each one waited on a serverless round-trip
+    // before painting. Fall back to the proxy only if the host refuses.
+    const thumb = photo.thumbnailUrl || photo.url;
+    img.addEventListener(
+      "error",
+      () => {
+        img.src = proxied(thumb);
+      },
+      { once: true },
+    );
+    img.src = thumb;
 
     const source = document.createElement("span");
     source.className = "source";

@@ -31,7 +31,9 @@ opt into direct site scraping at your own risk.
 | Provider          | Category            | Needs                        | Default |
 | ----------------- | ------------------- | ---------------------------- | ------- |
 | Listing (keyless) | sales               | a listing URL (no key)       | **on**  |
-| Wikimedia Commons | historical + other  | nothing (free, no key)       | **on**  |
+| Esri aerial       | aerial              | nothing (free, no key)       | **on**  |
+| USGS aerial       | aerial              | nothing (free, no key, US)   | **on**  |
+| Wikimedia Commons | area                | nothing (free, no key)       | **on**  |
 | Street View       | street              | `GOOGLE_MAPS_API_KEY`        | on\*    |
 | Google Satellite  | aerial              | `GOOGLE_MAPS_API_KEY`        | on\*    |
 | Bing Aerial       | aerial              | `BING_MAPS_API_KEY`          | on\*    |
@@ -49,10 +51,20 @@ this works on many agent/MLS pages out of the box. Aggressive anti-bot sites
 opt-in Playwright **scrapers**, which render the page in a real browser, expand
 the gallery, and then run the *same* extractor over the fully-loaded HTML.
 
-**Visual history** comes from Wikimedia Commons (archival + landmark photos,
-free), Flickr (geotagged photos going back years/decades, sorted oldest-first),
-and Mapillary (the same street across multiple years). Old-dated images are
-auto-tagged into the **Historical** filter.
+**Aerial photos of the property itself** need no key at all. Esri World Imagery
+and the USGS National Map are both framed directly on the resolved coordinates,
+so unlike the geosearch providers they always show *this* parcel. Esri is a
+cached tile layer with no export endpoint, so `/api/aerial` stitches the
+surrounding tiles and crops around the property; where a zoom has no coverage
+it steps down automatically rather than returning Esri's grey placeholder.
+Each view is sized to the source's native resolution — asking for a tighter
+crop than the imagery supports only upscales it into mush.
+
+**Geosearch providers are context, not the subject.** Wikimedia Commons and
+Flickr find whatever is geotagged *near* an address — parks, hotels, plaques —
+never the house. Those land in a **Nearby** category that is kept out of the
+default view, so they can't bury the actual property. Mapillary is the one
+exception: its imagery is street-level and close enough to show the building.
 
 \* "on" once its key/token is present. Providers without their key are shown as
 `off` in the app's Sources footer with a hint on how to enable them.
@@ -104,8 +116,38 @@ and serves the `public/` UI statically.
 
 > **Scrapers on Vercel:** the opt-in Zillow/Redfin/Realtor scrapers need a
 > headless browser and **do not run** on Vercel's serverless runtime. All the
-> fetch-based providers work there. To use scrapers, deploy the plain Node
-> server (`npm run serve`) to a host that runs a long-lived process.
+> fetch-based providers work there. To use scrapers, deploy the Docker build
+> below to a host that runs a long-lived process.
+
+---
+
+## Deploy to Render (scraper-capable)
+
+The two deployments are complementary: Vercel serves the fast, fetch-only
+build, and this one runs a persistent Node process with Chromium available so
+the listing scrapers work.
+
+[`render.yaml`](render.yaml) is a blueprint — point Render at the repo and it
+configures itself from that file. [`Dockerfile`](Dockerfile) builds on the
+official Playwright image, so Chromium and its system libraries are already
+present.
+
+```bash
+# In the Render dashboard: New → Blueprint → pick this repo.
+# Then add keys under Environment (they are marked `sync: false`,
+# so nothing sensitive lives in git).
+```
+
+`ENABLE_SCRAPERS=1` is set for you in the blueprint. The free plan sleeps
+between requests, which makes the first scrape slow — `starter` keeps the
+browser warm.
+
+The same image runs anywhere that takes a Dockerfile (Railway, Fly.io, a VPS):
+
+```bash
+docker build -t property-photos .
+docker run -p 3000:3000 --env-file .env property-photos
+```
 
 > **Never paste deploy tokens into source or ask a tool to copy them between
 > repos.** If a Vercel token is sitting in another repo, rotate it and rely on
@@ -145,15 +187,18 @@ box. Sites actively block automation, so expect occasional empty results.
 
 ```
 src/
-  app.ts               Express app factory (routes: search, image proxy, zip)
+  app.ts               Express app factory (routes: search, image proxy, aerial, zip)
   server.ts            Local Node entry point (listens on PORT)
   env.ts               Zero-dependency .env loader
   geocode.ts           URL parsing + address geocoding (Nominatim)
+  tiles.ts             Web-Mercator maths + tile stitching for aerial views
   types.ts             Shared types
   providers/
     index.ts           Registry; runs all providers concurrently, dedupes
     streetview.ts      Google Street View Static
     satellite.ts       Google / Bing aerial
+    esriAerial.ts      Esri World Imagery, stitched + centred (no key)
+    usgsAerial.ts      USGS National Map orthoimagery (no key)
     mapillary.ts       Crowd-sourced street imagery (multi-year)
     wikimedia.ts       Wikimedia Commons (archival, free, no key)
     flickr.ts          Flickr geotagged photos (historical)
@@ -176,6 +221,8 @@ interface (`src/types.ts`) and registering it in `src/providers/index.ts`.
 - `POST /api/search` — `{ "q": "address or url" }` → merged photo results +
   per-provider diagnostics.
 - `GET /api/image?url=…[&download=1&name=…]` — CORS-safe image proxy.
+- `GET /api/aerial?lat=…&lon=…[&z=19&size=768]` — stitched aerial view centred
+  on a coordinate, stepping down a zoom where coverage is missing.
 - `POST /api/download` — `{ "urls": [...] }` → streams a ZIP of the images.
 
 ---
